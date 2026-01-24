@@ -6,7 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 
-void test_create_and_bind()
+void test_create_and_bind(void)
 {
     printf("Testing create_and_bind...\n");
     int sfd = create_and_bind("9999");
@@ -19,7 +19,7 @@ void test_create_and_bind()
     }
 }
 
-void test_make_listen_socket()
+void test_make_listen_socket(void)
 {
     printf("Testing make_listen_socket...\n");
     int sfd = make_listen_socket("9998", 10);
@@ -31,7 +31,7 @@ void test_make_listen_socket()
     }
 }
 
-int main()
+int main(void)
 {
     printf("=== Running Socket Tests ===\n");
     test_create_and_bind();

@@ -48,7 +48,7 @@ void *client_thread(void *arg)
     return NULL;
 }
 
-int main()
+int main(void)
 {
     printf("=== Running Concurrent Tests ===\n");
     printf("Note: This test requires the server to be running on %s\n", SERVER_PORT);

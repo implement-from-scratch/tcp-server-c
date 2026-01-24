@@ -57,11 +57,18 @@ client: $(EXAMPLE_DIR)/client.c
 	$(CC) $(CFLAGS) $< -o $(EXAMPLE_DIR)/client
 
 # Tests
-.PHONY: test test-unit
-test test-unit: $(SERVER_OBJS)
+# Tests
+test_socket: $(TEST_DIR)/test_socket.c $(SRC_DIR)/socket_ops.c
 	$(CC) $(CFLAGS) $(TEST_DIR)/test_socket.c $(SRC_DIR)/socket_ops.c -o test_socket
+
+test_connection: $(TEST_DIR)/test_connection.c $(SRC_DIR)/connection.c $(SRC_DIR)/socket_ops.c
 	$(CC) $(CFLAGS) $(TEST_DIR)/test_connection.c $(SRC_DIR)/connection.c $(SRC_DIR)/socket_ops.c -o test_connection
+
+test_concurrent: $(TEST_DIR)/test_concurrent.c $(SERVER_OBJS)
 	$(CC) $(CFLAGS) $(TEST_DIR)/test_concurrent.c $(SERVER_OBJS) -o test_concurrent
+
+.PHONY: test test-unit
+test test-unit: test_socket test_connection
 	@echo "Running unit tests..."
 	./test_socket
 	./test_connection

@@ -1,9 +1,9 @@
 #ifndef SOCKET_OPS_H
 #define SOCKET_OPS_H
 
-#include <sys/types.h>
-#include <sys/socket.h>
 #include <netdb.h>
+#include <sys/socket.h>
+#include <sys/types.h>
 
 /**
  * Creates a socket, binds it to the specified port, and prepares it for listening.

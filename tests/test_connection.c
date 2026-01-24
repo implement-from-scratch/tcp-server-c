@@ -8,7 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-void test_connection_init()
+void test_connection_init(void)
 {
     printf("Testing connection_init...\n");
     connection_t conn;
@@ -20,7 +20,7 @@ void test_connection_init()
     printf("PASSED\n");
 }
 
-void test_read_write_echo()
+void test_read_write_echo(void)
 {
     printf("Testing read/write/echo via socketpair...\n");
 
@@ -76,7 +76,7 @@ void test_read_write_echo()
     printf("PASSED\n");
 }
 
-int main()
+int main(void)
 {
     printf("=== Running Connection Tests ===\n");
     test_connection_init();
