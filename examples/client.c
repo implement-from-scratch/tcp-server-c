@@ -1,4 +1,3 @@
-
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netdb.h>
@@ -28,7 +27,7 @@ int main(int argc, char *argv[])
     struct addrinfo *result = NULL;
     struct addrinfo *addr_iter = NULL;
     int conn_fd = -1;
-    int status;
+    int status = 0;
 
     memset(&hints, 0, sizeof(struct addrinfo));
     hints.ai_family = AF_UNSPEC;
@@ -36,7 +35,9 @@ int main(int argc, char *argv[])
 
     status = getaddrinfo(host, port, &hints, &result);
     if (status != 0) {
-        fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(status));
+        if (fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(status)) < 0) {
+            perror("fprintf failed");
+        }
         return EXIT_FAILURE;
     }
 
@@ -50,47 +51,75 @@ int main(int argc, char *argv[])
             break;
         }
 
-        close(conn_fd);
+        if (close(conn_fd) != 0) {
+            perror("close failed during iteration");
+        }
+        conn_fd = -1;
     }
 
     freeaddrinfo(result);
 
     if (addr_iter == NULL) {
-        fprintf(stderr, "Could not connect to %s:%s\n", host, port);
+        if (fprintf(stderr, "Could not connect to %s:%s\n", host, port) < 0) {
+            perror("fprintf failed");
+        }
         return EXIT_FAILURE;
     }
 
-    printf("Connected to %s:%s\n", host, port);
+    if (printf("Connected to %s:%s\n", host, port) < 0) {
+        perror("printf failed");
+    }
 
     // Send loop
     // For demo, we just send stdin or a fixed message
     const char *msg = "Hello from TCP Client!";
     if (write(conn_fd, msg, strlen(msg)) != (ssize_t)strlen(msg)) {
         perror("write");
-        close(conn_fd);
+        if (close(conn_fd) != 0) {
+            perror("close after write failed");
+        }
         return EXIT_FAILURE;
     }
 
-    printf("Sent: %s\n", msg);
+    if (printf("Sent: %s\n", msg) < 0) {
+        perror("printf failed");
+    }
 
     // Read echo
     char buf[BUF_SIZE];
     ssize_t nread = read(conn_fd, buf, BUF_SIZE - 1);
-    if (nread == -1) {
-        perror("read");
-        close(conn_fd);
+    if (nread <= 0) {
+        if (nread < 0) {
+            perror("read");
+        } else {
+            if (fprintf(stderr, "Server closed connection\n") < 0) {
+                perror("fprintf failed");
+            }
+        }
+        if (close(conn_fd) != 0) {
+            perror("close after read failed");
+        }
         return EXIT_FAILURE;
     }
 
     buf[nread] = '\0';
-    printf("Received: %s\n", buf);
-
-    if (strcmp(msg, buf) == 0) {
-        printf("SUCCESS: Echo matches.\n");
-    } else {
-        printf("FAILURE: Echo mismatch.\n");
+    if (printf("Received: %s\n", buf) < 0) {
+        perror("printf failed");
     }
 
-    close(conn_fd);
+    if (strcmp(msg, buf) == 0) {
+        if (printf("SUCCESS: Echo matches.\n") < 0) {
+            perror("printf failed");
+        }
+    } else {
+        if (printf("FAILURE: Echo mismatch.\n") < 0) {
+            perror("printf failed");
+        }
+    }
+
+    if (close(conn_fd) != 0) {
+        perror("close failed");
+        return EXIT_FAILURE;
+    }
     return EXIT_SUCCESS;
 }

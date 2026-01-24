@@ -24,31 +24,31 @@ void test_read_write_echo(void)
 {
     printf("Testing read/write/echo via socketpair...\n");
 
-    int sv[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == -1) {
+    int sockets[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == -1) {
         perror("socketpair");
         return;
     }
 
-    // sv[0] is strictly for our connection_t
-    // sv[1] acts as the "client"
+    // sockets[0] is strictly for our connection_t
+    // sockets[1] acts as the "client"
 
-    // IMPORTANT: Set sv[0] to non-blocking so connection_read loop terminates
-    if (make_socket_non_blocking(sv[0]) == -1) {
+    // IMPORTANT: Set sockets[0] to non-blocking so connection_read loop terminates
+    if (make_socket_non_blocking(sockets[0]) == -1) {
         perror("make_socket_non_blocking");
         return;
     }
 
     // Write to client side
     const char *msg = "Hello";
-    write(sv[1], msg, strlen(msg));
+    write(sockets[1], msg, strlen(msg));
 
     connection_t conn;
-    connection_init(&conn, sv[0]);
+    connection_init(&conn, sockets[0]);
 
     // Test Read
-    ssize_t n = connection_read(&conn);
-    assert(n == 5);
+    ssize_t bytes_read = connection_read(&conn);
+    assert(bytes_read == 5);
     assert(conn.read_len == 5);
     assert(strncmp(conn.read_buf, "Hello", 5) == 0);
 
@@ -66,13 +66,13 @@ void test_read_write_echo(void)
 
     // Verify client received it
     char buf[100];
-    ssize_t nrecv = read(sv[1], buf, sizeof(buf));
-    buf[nrecv] = '\0';
-    assert(nrecv == 5);
+    ssize_t bytes_received = read(sockets[1], buf, sizeof(buf));
+    buf[bytes_received] = '\0';
+    assert(bytes_received == 5);
     assert(strcmp(buf, "Hello") == 0);
 
-    close(sv[0]);
-    close(sv[1]);
+    close(sockets[0]);
+    close(sockets[1]);
     printf("PASSED\n");
 }
 

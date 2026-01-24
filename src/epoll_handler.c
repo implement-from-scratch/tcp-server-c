@@ -3,8 +3,10 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/epoll.h>
 #include <unistd.h>
+
+#if defined(__linux__)
+    #include <sys/epoll.h>
 
 int epoll_init(void)
 {
@@ -16,40 +18,64 @@ int epoll_init(void)
     return efd;
 }
 
-int epoll_add_fd(int epoll_fd, int fd, uint32_t events)
+int epoll_add_fd(int epoll_fd, int sock_fd, uint32_t events)
 {
     struct epoll_event event;
-    event.data.fd = fd;
+    event.data.fd = sock_fd;
     event.events = events;
 
-    if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fd, &event) == -1) {
+    if (epoll_ctl(epoll_fd, EPOLL_CTL_ADD, sock_fd, &event) == -1) {
         perror("epoll_ctl: add");
         return -1;
     }
     return 0;
 }
 
-int epoll_mod_fd(int epoll_fd, int fd, uint32_t events)
+int epoll_mod_fd(int epoll_fd, int sock_fd, uint32_t events)
 {
     struct epoll_event event;
-    event.data.fd = fd;
+    event.data.fd = sock_fd;
     event.events = events;
 
-    if (epoll_ctl(epoll_fd, EPOLL_CTL_MOD, fd, &event) == -1) {
+    if (epoll_ctl(epoll_fd, EPOLL_CTL_MOD, sock_fd, &event) == -1) {
         perror("epoll_ctl: mod");
         return -1;
     }
     return 0;
 }
 
-int epoll_del_fd(int epoll_fd, int fd)
+int epoll_del_fd(int epoll_fd, int sock_fd)
 {
-    // In kernel versions < 2.6.9, event param is required to be non-null even for DEL.
-    // Modern linux allows NULL, but to be safe/portable-ish we pass NULL.
-    // Actually epoll_ctl man page says event is ignored for DEL on Linux 2.6.9+.
-    if (epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, NULL) == -1) {
+    if (epoll_ctl(epoll_fd, EPOLL_CTL_DEL, sock_fd, NULL) == -1) {
         perror("epoll_ctl: del");
         return -1;
     }
     return 0;
 }
+#else
+// Mock implementation for non-Linux platforms to satisfy linters
+int epoll_init(void)
+{
+    return -1;
+}
+int epoll_add_fd(int epoll_fd, int sock_fd, uint32_t events)
+{
+    (void)epoll_fd;
+    (void)sock_fd;
+    (void)events;
+    return -1;
+}
+int epoll_mod_fd(int epoll_fd, int sock_fd, uint32_t events)
+{
+    (void)epoll_fd;
+    (void)sock_fd;
+    (void)events;
+    return -1;
+}
+int epoll_del_fd(int epoll_fd, int sock_fd)
+{
+    (void)epoll_fd;
+    (void)sock_fd;
+    return -1;
+}
+#endif

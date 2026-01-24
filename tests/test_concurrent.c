@@ -1,4 +1,3 @@
-#include "../src/socket_ops.h"
 
 #include <netdb.h>
 #include <pthread.h>
@@ -15,8 +14,9 @@
 void *client_thread(void *arg)
 {
     (void)arg;
-    struct addrinfo hints, *res;
-    int sfd;
+    struct addrinfo hints;
+    struct addrinfo *result = NULL;
+    int sock_fd = -1;
     char buf[128];
     const char *msg = "ThreadPing";
 
@@ -24,27 +24,27 @@ void *client_thread(void *arg)
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
 
-    if (getaddrinfo(TEST_HOST, SERVER_PORT, &hints, &res) != 0) {
+    if (getaddrinfo(TEST_HOST, SERVER_PORT, &hints, &result) != 0) {
         return NULL;
     }
 
-    sfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (sfd == -1) {
-        freeaddrinfo(res);
+    sock_fd = socket(result->ai_family, result->ai_socktype, result->ai_protocol);
+    if (sock_fd == -1) {
+        freeaddrinfo(result);
         return NULL;
     }
 
-    if (connect(sfd, res->ai_addr, res->ai_addrlen) == -1) {
-        close(sfd);
-        freeaddrinfo(res);
+    if (connect(sock_fd, result->ai_addr, result->ai_addrlen) == -1) {
+        close(sock_fd);
+        freeaddrinfo(result);
         return NULL; // Connect failed
     }
 
-    write(sfd, msg, strlen(msg));
-    read(sfd, buf, sizeof(buf));
+    write(sock_fd, msg, strlen(msg));
+    read(sock_fd, buf, sizeof(buf));
 
-    close(sfd);
-    freeaddrinfo(res);
+    close(sock_fd);
+    freeaddrinfo(result);
     return NULL;
 }
 

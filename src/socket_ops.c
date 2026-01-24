@@ -10,21 +10,21 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-int make_socket_non_blocking(int sfd)
+int make_socket_non_blocking(int sock_fd)
 {
-    int flags;
-    int status;
+    int flags = 0;
+    int status = 0;
 
-    flags = fcntl(sfd, F_GETFL, 0);
+    flags = fcntl(sock_fd, F_GETFL, 0);
     if (flags == -1) {
         perror("fcntl");
         return -1;
     }
 
     flags |= O_NONBLOCK;
-    status = fcntl(sfd, F_SETFL, flags);
+    status = fcntl(sock_fd, F_SETFL, flags);
     if (status == -1) {
-        perror("fcntl");
+        perror("fcntl set");
         return -1;
     }
 
@@ -36,7 +36,7 @@ int create_and_bind(const char *port)
     struct addrinfo hints;
     struct addrinfo *result = NULL;
     struct addrinfo *addr_iter = NULL;
-    int status;
+    int status = 0;
     int sfd = -1;
 
     memset(&hints, 0, sizeof(struct addrinfo));
@@ -46,7 +46,9 @@ int create_and_bind(const char *port)
 
     status = getaddrinfo(NULL, port, &hints, &result);
     if (status != 0) {
-        fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(status));
+        if (fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(status)) < 0) {
+            perror("fprintf error");
+        }
         return -1;
     }
 
@@ -60,9 +62,10 @@ int create_and_bind(const char *port)
         int enable = 1;
         if (setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) < 0) {
             perror("setsockopt(SO_REUSEADDR) failed");
-            close(sfd);
-            continue; // Should we continue or error? Usually if setsockopt fails it's weird, but
-                      // let's try next addr.
+            if (close(sfd) != 0) {
+                perror("close failed setsockopt");
+            }
+            continue;
         }
 
         status = bind(sfd, addr_iter->ai_addr, addr_iter->ai_addrlen);
@@ -71,16 +74,21 @@ int create_and_bind(const char *port)
             break;
         }
 
-        close(sfd);
-    }
-
-    if (addr_iter == NULL) {
-        fprintf(stderr, "Could not bind\n");
-        freeaddrinfo(result);
-        return -1;
+        if (close(sfd) != 0) {
+            perror("close failed bind");
+        }
+        sfd = -1;
     }
 
     freeaddrinfo(result);
+
+    if (addr_iter == NULL) {
+        if (fprintf(stderr, "Could not bind\n") < 0) {
+            perror("fprintf failed bind");
+        }
+        return -1;
+    }
+
     return sfd;
 }
 
@@ -94,13 +102,17 @@ int make_listen_socket(const char *port, int backlog)
     }
 
     if (make_socket_non_blocking(sfd) == -1) {
-        close(sfd);
+        if (close(sfd) != 0) {
+            perror("close failed non-blocking listen");
+        }
         return -1;
     }
 
     if (listen(sfd, backlog) == -1) {
         perror("listen");
-        close(sfd);
+        if (close(sfd) != 0) {
+            perror("close failed listen");
+        }
         return -1;
     }
 
