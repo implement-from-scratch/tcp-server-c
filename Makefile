@@ -6,7 +6,7 @@ LIBS =
 DEBUG_FLAGS = -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 # Release build flags (optimizations)
-RELEASE_FLAGS = -O3 -march=native -flto
+RELEASE_FLAGS = -O3 -flto
 
 # Source files
 SRC_DIR = src
@@ -123,7 +123,7 @@ lint:
 # Valgrind
 .PHONY: valgrind
 valgrind: $(TARGET)
-	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET) & PID=$$!; sleep 2; kill -SIGINT $$PID
+	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET) & PID=$$!; sleep 2; kill -INT $$PID
 
 # Coverage
 .PHONY: coverage
