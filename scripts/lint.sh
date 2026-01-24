@@ -29,9 +29,9 @@ FAILED=0
 
 while IFS= read -r file; do
     echo -e "${YELLOW}Analyzing: $file${NC}"
-    if clang-tidy "$file" -- -I./include 2>&1 | grep -q "warning:"; then
+    if clang-tidy "$file" -- -I./src 2>&1 | grep -q "warning:"; then
         echo -e "${RED}[FAIL] Issues found in $file${NC}"
-        clang-tidy "$file" -- -I./include
+        clang-tidy "$file" -- -I./src
         FAILED=1
     else
         echo -e "${GREEN}[OK] $file${NC}"

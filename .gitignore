@@ -1,37 +1,20 @@
-# Build artifacts
-build/
+# Object files
 *.o
-*.a
-*.so
-*.dylib
-*.exe
-*.out
+obj/
 
-# IDE files
+# Binaries
+bin/
+tcp_server
+test_socket
+test_connection
+test_concurrent
+examples/client
+
+# System files
+.DS_Store
+*.swp
 .vscode/
 .idea/
-*.swp
-*.swo
-*~
 
-# Test artifacts
-test-results/
-coverage/
-*.gcda
-*.gcno
-*.gcov
-
-# Rust
-target/
-Cargo.lock
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Compilation database
-compile_commands.json
-
-# Coverage
-*.info
-lcov.info
+# Logs
+*.log
