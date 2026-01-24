@@ -16,7 +16,7 @@ jobs:
       - name: Install Test Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libcunit1-dev libcheck-dev
+          # sudo apt-get install -y libcunit1-dev libcheck-dev
       
       - name: Run Unit Tests
         run: |
@@ -56,7 +56,7 @@ jobs:
       
       - name: Install Test Framework
         run: |
-          pip install pytest pytest-cov
+          echo "Using native C tests"
       
       - name: Run Functional Tests
         run: make test-functional

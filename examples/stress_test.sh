@@ -1,7 +1,7 @@
 #!/bin/bash
 
-HOST="localhost"
-PORT="8080"
+HOST="${1:-localhost}"
+PORT="${2:-8080}"
 NUM_CLIENTS=100
 MSG="StressTestMessage"
 
