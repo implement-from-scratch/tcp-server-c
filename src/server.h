@@ -2,11 +2,12 @@
 #define SERVER_H
 
 /**
- * Main loop of the server.
+ * Main loop of the server. Runs until SIGINT or SIGTERM.
  * port: Port string (e.g., "8080").
  * backlog: Listen backlog queue size.
+ * Returns 0 after a clean shutdown, -1 if the server could not start or failed.
  */
-void server_run(const char *port, int backlog);
+int server_run(const char *port, int backlog);
 
 /**
  * Sets the global running flag to 0, causing the main loop to exit.

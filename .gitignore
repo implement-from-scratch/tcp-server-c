@@ -2,13 +2,12 @@
 *.o
 obj/
 
-# Binaries
-bin/
+# Build output
+build/
 tcp_server
-test_socket
-test_connection
-test_concurrent
-examples/client
+*.gcov
+*.gcda
+*.gcno
 
 # System files
 .DS_Store

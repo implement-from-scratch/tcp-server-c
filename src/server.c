@@ -109,43 +109,82 @@ static void handle_new_connection(int listen_fd, int epoll_fd)
 }
 
 /**
+ * Moves data for one client: read what is available, copy it to the write
+ * buffer, and write as much as the socket accepts. With edge-triggered epoll
+ * the kernel does not report data that was already waiting, so this repeats
+ * until no more progress can be made.
+ * Returns -1 if the connection failed and must be closed, 0 otherwise.
+ */
+static int pump_connection(connection_t *conn)
+{
+    while (1) {
+        ssize_t nread = 0;
+        if (conn->state == CONN_STATE_CONNECTED) {
+            nread = connection_read(conn);
+            if (nread < 0) {
+                return -1;
+            }
+        }
+
+        size_t moved = connection_process_echo(conn);
+
+        if (connection_has_pending_write(conn) && connection_write(conn) < 0) {
+            return -1;
+        }
+        if (connection_has_pending_write(conn)) {
+            // The socket send buffer is full. Wait for EPOLLOUT.
+            return 0;
+        }
+        if (nread == 0 && moved == 0) {
+            // Nothing new arrived and nothing is left to send.
+            return 0;
+        }
+    }
+}
+
+/**
  * Processes events on a client socket.
  */
 static void process_client_event(int epoll_fd, int sock_fd, uint32_t event_mask)
 {
-    if (!g_connections[sock_fd]) {
+    connection_t *conn = g_connections[sock_fd];
+    if (!conn) {
         return;
     }
 
-    if (event_mask & (EPOLLERR | EPOLLHUP)) {
+    if (event_mask & EPOLLERR) {
         close_connection(epoll_fd, sock_fd);
         return;
     }
 
-    if (event_mask & EPOLLIN) {
-        ssize_t result = connection_read(g_connections[sock_fd]);
-        if (result <= 0) {
-            close_connection(epoll_fd, sock_fd);
-            return;
-        }
-        connection_process_echo(g_connections[sock_fd]);
+    if (pump_connection(conn) == -1) {
+        close_connection(epoll_fd, sock_fd);
+        return;
     }
 
-    if (event_mask & EPOLLOUT) {
-        if (connection_write(g_connections[sock_fd]) == -1) {
-            close_connection(epoll_fd, sock_fd);
-            return;
-        }
+    int pending = connection_has_pending_write(conn);
+
+    // The client closed its side and everything it sent has been echoed back.
+    if (conn->state == CONN_STATE_CLOSING && !pending && conn->read_len == 0) {
+        close_connection(epoll_fd, sock_fd);
+        return;
+    }
+    // Both directions are closed, so pending data can never be delivered.
+    if ((event_mask & EPOLLHUP) && conn->state == CONN_STATE_CLOSING) {
+        close_connection(epoll_fd, sock_fd);
+        return;
     }
 
-    uint32_t new_events = EPOLLIN | EPOLLET;
-    if (g_connections[sock_fd]->write_len > g_connections[sock_fd]->write_pos) {
+    uint32_t new_events = EPOLLET;
+    if (conn->state == CONN_STATE_CONNECTED) {
+        new_events |= EPOLLIN;
+    }
+    if (pending) {
         new_events |= EPOLLOUT;
     }
 
     if (epoll_mod_fd(epoll_fd, sock_fd, new_events) == -1) {
-        // If the socket was already closed elsewhere, this might fail.
-        // We log and ignore or close depending on error.
+        close_connection(epoll_fd, sock_fd);
     }
 }
 
@@ -167,7 +206,7 @@ dispatch_events(int epoll_fd, int listen_fd, struct epoll_event *events, int eve
     }
 }
 
-void server_run(const char *port, int backlog)
+int server_run(const char *port, int backlog)
 {
     int listen_fd = -1;
     int epoll_fd = -1;
@@ -176,7 +215,7 @@ void server_run(const char *port, int backlog)
     listen_fd = make_listen_socket(port, backlog);
     if (listen_fd == -1) {
         fprintf(stderr, "Failed to create listening socket on port %s\n", port);
-        return;
+        return -1;
     }
 
     epoll_fd = epoll_init();
@@ -184,7 +223,7 @@ void server_run(const char *port, int backlog)
         if (close(listen_fd) != 0) {
             perror("close listen_fd");
         }
-        return;
+        return -1;
     }
 
     if (epoll_add_fd(epoll_fd, listen_fd, EPOLLIN | EPOLLET) == -1) {
@@ -194,10 +233,14 @@ void server_run(const char *port, int backlog)
         if (close(epoll_fd) != 0) {
             perror("close epoll_fd");
         }
-        return;
+        return -1;
     }
 
     printf("Server listening on port %s with backlog %d\n", port, backlog);
+    // Flush so that scripts reading our output see the line immediately.
+    fflush(stdout);
+
+    int status = 0;
 
     while (g_server_running) {
         int event_count = epoll_wait(epoll_fd, events, MAX_EVENTS, -1);
@@ -207,6 +250,7 @@ void server_run(const char *port, int backlog)
                 continue;
             }
             perror("epoll_wait");
+            status = -1;
             break;
         }
 
@@ -230,4 +274,5 @@ void server_run(const char *port, int backlog)
             g_connections[i] = NULL;
         }
     }
+    return status;
 }
