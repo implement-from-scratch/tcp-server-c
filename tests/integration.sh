@@ -46,6 +46,8 @@ while [ $attempt -lt 5 ]; do
     if grep -q "Server listening" "$LOG"; then
         break
     fi
+    # Not listening after the wait: stop it (it may still be running) and retry.
+    kill "$SERVER_PID" 2> /dev/null
     wait "$SERVER_PID" 2> /dev/null
     SERVER_PID=""
 done
