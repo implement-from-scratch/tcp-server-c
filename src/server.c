@@ -128,15 +128,21 @@ static int pump_connection(connection_t *conn)
 
         size_t moved = connection_process_echo(conn);
 
-        if (connection_has_pending_write(conn) && connection_write(conn) < 0) {
-            return -1;
+        ssize_t written = 0;
+        if (connection_has_pending_write(conn)) {
+            written = connection_write(conn);
+            if (written < 0) {
+                return -1;
+            }
         }
         if (connection_has_pending_write(conn)) {
             // The socket send buffer is full. Wait for EPOLLOUT.
             return 0;
         }
-        if (nread == 0 && moved == 0) {
-            // Nothing new arrived and nothing is left to send.
+        // Stop only when a round moved nothing at all. A write can empty a
+        // full write buffer, which lets the next round copy bytes that are
+        // still waiting in the read buffer; no new event would report them.
+        if (nread == 0 && moved == 0 && written == 0) {
             return 0;
         }
     }
