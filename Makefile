@@ -1,150 +1,114 @@
-CC = gcc
-CFLAGS = -Wall -Wextra -Werror -pedantic -std=c11 -D_POSIX_C_SOURCE=200809L -I./src
-LIBS = 
+CC ?= gcc
+# CFLAGS and LDFLAGS are for the user (make CFLAGS="-O0 -g"). Required flags
+# live in ALL_CFLAGS so that overriding CFLAGS does not drop them.
+CFLAGS ?= -O2
+LDFLAGS ?=
+ALL_CFLAGS := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -pedantic -Isrc $(CFLAGS)
+ALL_LDFLAGS := $(LDFLAGS)
+LIBS := -lpthread
 
-# Debug build flags (add -g and sanitizers)
-DEBUG_FLAGS = -g -fsanitize=address,undefined -fno-omit-frame-pointer
+# SANITIZE=1 builds everything with AddressSanitizer and UBSan.
+ifeq ($(SANITIZE),1)
+ALL_CFLAGS += -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+ALL_LDFLAGS += -fsanitize=address,undefined
+endif
 
-# Release build flags (optimizations)
-RELEASE_FLAGS = -O3 -flto
+BUILD_DIR := build
+TARGET := tcp_server
+LIB_SRCS := src/server.c src/socket_ops.c src/epoll_handler.c src/connection.c
+LIB_OBJS := $(LIB_SRCS:src/%.c=$(BUILD_DIR)/%.o)
+MAIN_OBJ := $(BUILD_DIR)/main.o
+TEST_SRCS := $(wildcard tests/test_*.c)
+TEST_BINS := $(TEST_SRCS:tests/%.c=$(BUILD_DIR)/%)
+INTEGRATION_CLIENT := $(BUILD_DIR)/integration_client
+EXAMPLE_CLIENT := $(BUILD_DIR)/client
+FORMAT_FILES := $(wildcard src/*.c src/*.h tests/*.c examples/*.c)
+PORT ?= 8080
 
-# Source files
-SRC_DIR = src
-OBJ_DIR = obj
-BIN_DIR = bin
-TEST_DIR = tests
-EXAMPLE_DIR = examples
+.PHONY: all build client test test-one integration-test check format format-check lint \
+	sanitize valgrind coverage run clean help
 
-# Main server sources (excluding main.c for testing)
-SERVER_SRCS = $(SRC_DIR)/server.c \
-              $(SRC_DIR)/socket_ops.c \
-              $(SRC_DIR)/epoll_handler.c \
-              $(SRC_DIR)/connection.c
+all: build
 
-# Object files
-SERVER_OBJS = $(SERVER_SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
-MAIN_OBJ = $(OBJ_DIR)/main.o
+build: $(TARGET)
 
-# Binary name
-TARGET = tcp_server
+client: $(EXAMPLE_CLIENT)
 
-# Default target (release)
-.PHONY: all
-all: release
+$(TARGET): $(MAIN_OBJ) $(LIB_OBJS)
+	$(CC) $(ALL_CFLAGS) -o $@ $^ $(ALL_LDFLAGS) $(LIBS)
 
-# Release build
-.PHONY: release
-release: CFLAGS += $(RELEASE_FLAGS)
-release: $(TARGET)
+$(BUILD_DIR)/%.o: src/%.c $(wildcard src/*.h)
+	@mkdir -p $(@D)
+	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
-# Debug build
-.PHONY: debug
-debug: CFLAGS += $(DEBUG_FLAGS)
-debug: $(TARGET)
+$(BUILD_DIR)/test_%: tests/test_%.c $(LIB_OBJS)
+	@mkdir -p $(@D)
+	$(CC) $(ALL_CFLAGS) -o $@ $< $(LIB_OBJS) $(ALL_LDFLAGS) $(LIBS)
 
-# Link the server
-$(TARGET): $(SERVER_OBJS) $(MAIN_OBJ)
-	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
+$(INTEGRATION_CLIENT): tests/integration_client.c
+	@mkdir -p $(@D)
+	$(CC) $(ALL_CFLAGS) -o $@ $< $(ALL_LDFLAGS) $(LIBS)
 
-# Compile source files
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
-	@mkdir -p $(OBJ_DIR)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(EXAMPLE_CLIENT): examples/client.c
+	@mkdir -p $(@D)
+	$(CC) $(ALL_CFLAGS) -o $@ $< $(ALL_LDFLAGS)
 
-# Client example
-.PHONY: client
-client: $(EXAMPLE_DIR)/client.c
-	$(CC) $(CFLAGS) $< -o $(EXAMPLE_DIR)/client
+# Run every unit test.
+test: $(TEST_BINS)
+	@set -e; for t in $(TEST_BINS); do echo "== $$t"; ./$$t; done
+	@echo "All unit tests passed."
 
-# Tests
-# Tests
-test_socket: $(TEST_DIR)/test_socket.c $(SRC_DIR)/socket_ops.c
-	$(CC) $(CFLAGS) $(TEST_DIR)/test_socket.c $(SRC_DIR)/socket_ops.c -o test_socket
+# Run one unit test: make test-one T=connection
+test-one: $(BUILD_DIR)/test_$(T)
+	./$(BUILD_DIR)/test_$(T)
 
-test_connection: $(TEST_DIR)/test_connection.c $(SRC_DIR)/connection.c $(SRC_DIR)/socket_ops.c
-	$(CC) $(CFLAGS) $(TEST_DIR)/test_connection.c $(SRC_DIR)/connection.c $(SRC_DIR)/socket_ops.c -o test_connection
+# Start the server, check echoes from concurrent clients, stop it with SIGINT.
+integration-test: $(TARGET) $(INTEGRATION_CLIENT)
+	./tests/integration.sh ./$(TARGET) ./$(INTEGRATION_CLIENT)
 
-test_concurrent: $(TEST_DIR)/test_concurrent.c $(SERVER_OBJS)
-	$(CC) $(CFLAGS) $(TEST_DIR)/test_concurrent.c $(SERVER_OBJS) -o test_concurrent
+check: format-check lint test integration-test
 
-.PHONY: test test-unit
-test test-unit: test_socket test_connection
-	@echo "Running unit tests..."
-	./test_socket
-	./test_connection
-
-.PHONY: integration-test test-integration
-integration-test test-integration: $(TARGET) test_concurrent
-	@echo "Running integration tests..."
-	# In a real CI, we'd start the server in background and run test_concurrent
-	# For now, we'll verify the test binary builds
-	@echo "Integration test binary built."
-
-.PHONY: test-functional
-test-functional: $(TARGET) client
-	@echo "Running functional tests..."
-	# Starting server in background for testing (simple check)
-	./$(TARGET) 9999 & PID=$$!; \
-	sleep 1; \
-	./examples/client localhost 9999; \
-	kill $$PID
-
-.PHONY: test-stress
-test-stress: $(TARGET)
-	@echo "Running stress tests..."
-	chmod +x examples/stress_test.sh
-	./$(TARGET) 9998 & PID=$$!; \
-	sleep 1; \
-	./examples/stress_test.sh localhost 9998 || kill $$PID; \
-	kill $$PID
-
-.PHONY: test-performance
-test-performance: $(TARGET)
-	@echo "Running performance tests..."
-	# Reuse stress test for now as basic performance check
-	make test-stress
-
-.PHONY: build
-build: all
-
-# Formatting and Linting
-.PHONY: format
 format:
-	clang-format -i $(SRC_DIR)/*.c $(SRC_DIR)/*.h $(TEST_DIR)/*.c $(EXAMPLE_DIR)/*.c
+	clang-format -i $(FORMAT_FILES)
 
-.PHONY: format-check
 format-check:
-	clang-format -n --Werror $(SRC_DIR)/*.c $(SRC_DIR)/*.h $(TEST_DIR)/*.c $(EXAMPLE_DIR)/*.c
+	clang-format --dry-run --Werror $(FORMAT_FILES)
 
-.PHONY: lint
 lint:
-	./scripts/lint.sh
+	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr \
+		--suppress=missingIncludeSystem -D__linux__ -D_POSIX_C_SOURCE=200809L -Isrc \
+		src tests examples
 
-# Valgrind
-.PHONY: valgrind
-valgrind: $(TARGET)
-	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET) & PID=$$!; sleep 2; kill -INT $$PID
+sanitize:
+	$(MAKE) clean
+	$(MAKE) SANITIZE=1 test integration-test
 
-# Coverage
-.PHONY: coverage
-coverage: CFLAGS += -fprofile-arcs -ftest-coverage
-coverage: LIBS += -lgcov
-coverage: clean test
-	mkdir -p coverage
-	lcov --capture --directory . --output-file coverage/coverage.info
-	genhtml coverage/coverage.info --output-directory coverage/report
+valgrind: $(TEST_BINS) $(TARGET) $(INTEGRATION_CLIENT)
+	@set -e; for t in $(TEST_BINS); do \
+		valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=1 -q ./$$t; \
+	done
+	./tests/integration.sh ./$(TARGET) ./$(INTEGRATION_CLIENT) \
+		valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=1 -q
 
-# Clean
-.PHONY: clean
-clean:
-	rm -rf $(OBJ_DIR) $(TARGET) test_socket test_connection test_concurrent $(EXAMPLE_DIR)/client
+coverage:
+	$(MAKE) clean
+	$(MAKE) CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage" test integration-test
+	gcov -o $(BUILD_DIR) $(LIB_SRCS)
 
-# Stress test (placeholder)
-.PHONY: stress_test
-stress_test: client
-	./examples/stress_test.sh
-
-# Run
-.PHONY: run
 run: $(TARGET)
-	./$(TARGET)
+	./$(TARGET) $(PORT)
+
+clean:
+	rm -rf $(BUILD_DIR) $(TARGET) *.gcov
+
+help:
+	@echo "build             Build ./tcp_server"
+	@echo "run [PORT=8080]   Build and start the server"
+	@echo "client            Build the example client (build/client)"
+	@echo "test              Build and run all unit tests"
+	@echo "test-one T=name   Run tests/test_<name>.c only"
+	@echo "integration-test  Run the server against concurrent echo clients"
+	@echo "check             format-check + lint + test + integration-test"
+	@echo "sanitize          Run tests under ASan and UBSan"
+	@echo "valgrind          Run tests and the server under valgrind"
+	@echo "coverage          Build with --coverage, run tests, write .gcov files"

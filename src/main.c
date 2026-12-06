@@ -8,7 +8,7 @@
 /**
  * Sets up signal handlers for graceful shutdown and SIGPIPE ignoring.
  */
-void setup_signals(void)
+static void setup_signals(void)
 {
     struct sigaction signal_action;
     memset(&signal_action, 0, sizeof(signal_action));
@@ -60,7 +60,5 @@ int main(int argc, char *argv[])
 
     setup_signals();
 
-    server_run(port, connection_backlog);
-
-    return EXIT_SUCCESS;
+    return server_run(port, connection_backlog) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

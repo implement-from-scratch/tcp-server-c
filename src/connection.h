@@ -45,13 +45,16 @@ void connection_init(connection_t *conn, int fd);
 void connection_reset(connection_t *conn);
 
 /**
- * Reads data from the socket into the read buffer.
- * Returns the number of bytes read, 0 on EOF, -1 on error (check errno).
+ * Reads data from the socket into the read buffer until the socket would
+ * block, the buffer is full, or the peer closes its side.
+ * Returns the number of bytes read (which may be 0), or -1 on error.
+ * On EOF, sets conn->state to CONN_STATE_CLOSING.
  */
 ssize_t connection_read(connection_t *conn);
 
 /**
- * Writes data from the write buffer to the socket.
+ * Writes data from the write buffer to the socket until it is empty or the
+ * socket would block.
  * Returns the number of bytes written, -1 on error.
  */
 ssize_t connection_write(connection_t *conn);
@@ -61,5 +64,10 @@ ssize_t connection_write(connection_t *conn);
  * Returns number of bytes copied.
  */
 size_t connection_process_echo(connection_t *conn);
+
+/**
+ * Returns non-zero if the write buffer still holds data for the client.
+ */
+int connection_has_pending_write(const connection_t *conn);
 
 #endif // CONNECTION_H

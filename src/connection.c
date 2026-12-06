@@ -39,7 +39,7 @@ ssize_t connection_read(connection_t *conn)
         // Calculate available space in read buffer
         size_t available = CONN_BUF_SIZE - conn->read_len;
         if (available == 0) {
-            // Buffer full. Stop reading for now.
+            // Buffer full. Stop reading until the echo logic drains it.
             break;
         }
 
@@ -56,12 +56,15 @@ ssize_t connection_read(connection_t *conn)
                 return -1;
             }
         } else if (bytes_read == 0) {
-            // EOF (Client closed connection)
-            return 0;
+            // EOF: the client will send nothing more. Data already read in
+            // this call is still returned so that it can be echoed before
+            // the connection is closed.
+            conn->state = CONN_STATE_CLOSING;
+            break;
         }
 
-        conn->read_len += bytes_read;
-        conn->bytes_received += bytes_read;
+        conn->read_len += (size_t)bytes_read;
+        conn->bytes_received += (uint64_t)bytes_read;
         total_read += bytes_read;
     }
 
@@ -87,8 +90,8 @@ ssize_t connection_write(connection_t *conn)
             }
         }
 
-        conn->write_pos += bytes_written;
-        conn->bytes_sent += bytes_written;
+        conn->write_pos += (size_t)bytes_written;
+        conn->bytes_sent += (uint64_t)bytes_written;
         total_written += bytes_written;
     }
 
@@ -144,4 +147,9 @@ size_t connection_process_echo(connection_t *conn)
     }
 
     return processed;
+}
+
+int connection_has_pending_write(const connection_t *conn)
+{
+    return conn->write_pos < conn->write_len;
 }
