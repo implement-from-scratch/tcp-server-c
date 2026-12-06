@@ -18,15 +18,29 @@ Modern networking libraries often abstract away the visceral mechanics of the so
 
 The codebase is strictly modular, separating the concerns of the socket layer, the event loop, and the connection state machine.
 
-```mermaid
-graph TD
-    Main[main.c: Entry Point] --> Signals[Signal Handling: Graceful Shutdown]
-    Main --> Server[server.c: Core Loop]
-    Server --> Epoll[epoll_handler.c: I/O Multiplexing]
-    Server --> SocketOps[socket_ops.c: Sockets/Binding]
-    Server --> Conn[connection.c: State Machine]
-    Conn --> Data[Read/Write Buffers]
-    Data --> Process[Echo Logic]
+```text
++-------------------------+
+| main.c                  |
+| port, backlog, and      |
+| SIGINT/SIGTERM handlers |
++-------------------------+
+             |
+             v
++-------------------------+       +-------------------------+
+| server.c                |------>| socket_ops.c            |
+| the event loop:         |       | bind, listen, nonblock  |
+| epoll_wait, accept,     |       +-------------------------+
+| dispatch each event     |
+|                         |       +-------------------------+
+|                         |------>| epoll_handler.c         |
+|                         |       | epoll_ctl add/mod/del   |
+|                         |       +-------------------------+
+|                         |
+|                         |       +-------------------------+
+|                         |------>| connection.c            |
+|                         |       | per-client buffers:     |
+|                         |       | read, echo, write       |
++-------------------------+       +-------------------------+
 ```
 
 ## Capabilities
