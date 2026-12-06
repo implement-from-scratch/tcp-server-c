@@ -4,8 +4,6 @@
 
 A precision-engineered, from-scratch implementation of a scable TCP echo server in pure C. Built with a focus on systems programming excellence, manual memory management, and high-performance I/O multiplexing via `epoll`.
 
----
-
 ## The Philosophy
 
 Modern networking libraries often abstract away the visceral mechanics of the socket API and the kernel's event notification systems. `tcp-server-c` strips away the abstraction. It is designed to serve as a reference implementation for how high-concurrency systems manage state, memory, and I/O during the "C10k" challenge.
@@ -15,8 +13,6 @@ Modern networking libraries often abstract away the visceral mechanics of the so
 - **Strict Lint Compliance**: Zero-warning policy with `cppcheck`, `clang-tidy`, and `clang-format`.
 - **Memory Integrity**: Verified leak-free performance via `valgrind` and AddressSanitizer.
 - **Robust Error Handling**: Defensive programming at the socket level to handle network instability and signal interruptions.
-
----
 
 ## Architectural Blueprint
 
@@ -33,8 +29,6 @@ graph TD
     Data --> Process[Echo Logic]
 ```
 
----
-
 ## Capabilities
 
 | Feature | Implementation | Engineering Note |
@@ -44,8 +38,6 @@ graph TD
 | **State Tracking** | `connection_t` | Per-socket read/write buffering and metadata. |
 | **Non-blocking I/O** | `O_NONBLOCK` | Prevents loop starvation during partial I/O operations. |
 | **Clean Shutdown** | `SIGINT/SIGTERM` | Automated resource reclamation and socket closure. |
-
----
 
 ## Technical Deep-Dives
 
@@ -58,8 +50,6 @@ The project includes an extensive educational curriculum documentation in `docs/
 5.  **[Concurrent Connections](docs/05_concurrent_connections.md)**: Per-connection buffers, compaction, and serving many clients from one thread.
 6.  **[Error Handling](docs/06_error_handling.md)**: Recovering from broken pipes and transient failures.
 7.  **[Performance Optimization](docs/07_performance_optimization.md)**: Measuring and tuning the event loop.
-
----
 
 ## Memory Layout
 
@@ -93,8 +83,6 @@ is full the server stops reading from that client (backpressure) and waits for
 `EPOLLOUT`. When a client closes its side, the connection is marked
 `CONN_STATE_CLOSING` and closed only after everything it sent has been echoed.
 
----
-
 ## Building and Testing
 
 Linux only (`epoll`). Requires a C11 compiler and `make`. CI runs on Ubuntu.
@@ -114,7 +102,5 @@ make docker-check           # check and sanitize inside the Dockerfile's image (
 
 Tooling: `clang-format` (see `.clang-format`), `cppcheck`, ASan/UBSan,
 `valgrind`, and `gcov` (`make coverage`).
-
----
 
 *Part of the [implement-from-scratch](https://github.com/implement-from-scratch) series.*
