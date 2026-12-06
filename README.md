@@ -109,6 +109,7 @@ make integration-test       # start the server and check concurrent echoes
 make check                  # format-check, cppcheck, unit and integration tests
 make sanitize               # tests under ASan and UBSan
 make valgrind               # tests and the server under valgrind
+make docker-check           # check and sanitize inside the Dockerfile's image (Linux, CI tools)
 ```
 
 Tooling: `clang-format` (see `.clang-format`), `cppcheck`, ASan/UBSan,
